@@ -1,0 +1,26 @@
+{
+  "json": {
+    "/api/health": "health.json",
+    "/api/video": "video_info.json",
+    "/api/danmaku": "danmaku.json",
+    "/api/timeline": "timeline.json",
+    "/api/advanced": "advanced.json",
+    "/api/points": "points.json",
+    "/api/highlights": "highlights.json",
+    "/api/stats": "stats.json",
+    "/api/density": "density.json",
+    "/api/status": "status.json",
+    "/api/metrics": "metrics.json",
+    "/api/syncs": "syncs.json",
+    "/api/watch": "watch.json",
+    "/api/words": "words.json",
+    "/api/clusters": "clusters.json",
+    "/api/heatmap": "heatmap.json",
+    "/api/emotion": "emotion.json",
+    "/api/spam": "spam.json"
+  },
+  "text": {
+    "/api/export.csv": "export.csv",
+    "/api/export.ass": "export.ass"
+  }
+}

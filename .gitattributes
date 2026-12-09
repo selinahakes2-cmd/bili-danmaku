@@ -1,0 +1,19 @@
+# 换行符策略：索引里统一存 LF，检出时按类型给回 CRLF
+# 理由：Windows 上 .cmd/.ps1 更需要 CRLF；其余文件 LF 才能让 Docker / Linux CI 正常。
+* text=auto eol=lf
+
+# cmd 对只有 LF 的批处理在 goto/label 上不稳，强制 CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# PowerShell 5.1 对 CRLF 更稳（脚本本身是纯 ASCII，不受编码影响）
+*.ps1 text eol=crlf
+
+# 二进制：不做任何转换、不参与文本 diff
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.zip  binary
+*.7z   binary

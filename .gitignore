@@ -1,0 +1,36 @@
+# 忽略运行时产物与凭据，避免误提交
+# 登录态 cookie（DPAPI 加密后的密文也不该进版本库）
+.sessdata.dpapi
+*.dpapi
+# compose 的本地配置（含数据库口令、可能的 SESSDATA）
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# 本地数据与实验产物
+*.sqlite
+*.sqlite-journal
+phase0_rows.sqlite
+logs/
+*.log
+
+# 静态站：随时可用 tools/make_static_site.py 重新生成，2.4 MB 不占版本库
+# （要发 GitHub Pages 就在发布分支里单独生成，别提交进主干）
+dist-static/
+
+# 演示快照 demo/api/ 必须提交 —— tests/test_api_contract.py 靠它跑契约检查
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# 本地备份文件（比如拆分前端前的 static/app.js.orig）
+*.orig
+*.bak
+*.bak.*

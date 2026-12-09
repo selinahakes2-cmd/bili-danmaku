@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>B 站弹幕实时采集</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+
+<!-- 背景：弹幕瀑布（纯 canvas，落后于所有内容，不影响点击）
+     作用：一进页面就有"弹幕在飞"的临场感。
+     原理：app.js 的 rainLoop 从已收录弹幕里随便挑句子往下飘，
+          pointer-events:none 保证它不会挡住任何按钮。 -->
+<canvas id="rain" class="rain" aria-hidden="true"></canvas>
+
+<!-- 【板块 1】顶部：视频信息 + 运行状态
+     作用：一眼看到抓的是哪个视频、轮询有没有在跑。
+     原理：静态骨架，数据由 app.js 填进 span / img。 -->
+<header class="hero">
+  <div class="hero-inner">
+    <div class="video">
+      <img id="cover" class="cover" alt="封面" />
+      <div class="video-meta">
+        <h1 id="title">加载中…</h1>
+        <p class="sub">
+          <span id="upName">—</span>
+          <span class="dot">·</span>
+          <span id="duration">—</span>
+          <span class="dot">·</span>
+          <a id="biliLink" href="#" target="_blank" rel="noreferrer">去 B 站看</a>
+        </p>
+      </div>
+    </div>
+    <div class="controls">
+      <span id="statusBadge" class="badge">初始化</span>
+      <span id="modeBadge" class="badge mode" title="配了 BILI_SESSDATA 才能拿全量历史">池子模式</span>
+      <button id="syncBtn" class="btn primary">立即同步一次</button>
+      <button id="shareBtn" class="btn ghost">生成分享卡</button>
+      <a class="btn ghost" id="csvLink" href="/api/export.csv" download>导出 CSV</a>
+      <a class="btn ghost" id="assLink" href="/api/export.ass" download>导出 ASS</a>
+      <label class="switch">
+        <input type="checkbox" id="autoRefresh" checked />
+        <span>自动刷新</span>
+      </label>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- 断线横幅：连续两次取数失败才出现，避免网络抖一下就弹 -->
+  <div id="connBanner" class="conn-banner" role="alert" hidden>
+    <span id="connText">与本地服务断开，页面数字可能已过期。</span>
+    <button id="connRetry" class="btn ghost" type="button">重试</button>
+  </div>
+
+  <!-- 【板块 2】四张统计卡 -->
+  <section class="stats">
+    <div class="card">
+      <span class="label">已收录弹幕</span>
+      <strong id="statTotal">0</strong>
+      <span class="hint" id="statTotalHint">条</span>
+    </div>
+    <div class="card">
+      <span class="label">今日新增</span>
+      <strong id="statToday">0</strong>
+      <span class="hint">条</span>
+    </div>
+    <div class="card">
+      <span class="label">最近 1 分钟</span>
+      <strong id="statMinute">0</strong>
+      <span class="hint">条</span>
+    </div>
+    <div class="card">
+      <span class="label">B 站显示总数</span>
+      <strong id="statVideo">0</strong>
+      <span class="hint">条</span>
+    </div>
+  </section>
+
+  <!-- 【板块 3】弹幕在视频时间轴上的分布
+       作用：看出观众在哪一段最活跃（笑点/高潮）。
+       原理：后端把 progress(毫秒) 按视频时长分桶，前端画成柱状图。 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>弹幕分布（按视频时间轴）</h2>
+      <span class="caption" id="densityCaption">—</span>
+    </div>
+    <div id="density" class="density"></div>
+  </section>
+
+  <!-- 【板块 3b】弹幕气质：词云 + 情绪曲线
+       作用：不用一条条读弹幕，一眼看出大家在聊什么、情绪偏正还是偏负。
+       原理：
+         · 词云：后端 jieba 分词 + 去停用词 + 去刷屏，给出词频；
+                 前端按词频算字号，用螺旋布局躲开重叠，画在 canvas 上
+         · 情绪曲线：后端按时间桶做词典打分（-1 ~ +1）取平均；
+                    前端画一条平滑曲线 + 面积，中轴 0 以上绿、以下红 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>弹幕气质 · 词云 &amp; 情绪曲线</h2>
+      <div class="tools">
+        <span class="caption" id="moodCaption">—</span>
+        <button class="btn ghost" id="moodBtn">重新计算</button>
+      </div>
+    </div>
+    <div class="duo">
+      <div class="duo-cell">
+        <canvas id="wordcloud" class="cloud" width="560" height="300"></canvas>
+        <p class="hintline">字号 = 出现次数；已剔除刷屏与停用词。</p>
+      </div>
+      <div class="duo-cell">
+        <canvas id="mood" class="mood" width="560" height="300"></canvas>
+        <p class="hintline" id="moodHint">中轴以上是正向情绪，以下是负向。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 【板块 3c】名场面定位
+       作用：自动挑出"观众反应最猛"的几段，不用你自己拖着进度条找。
+       原理：后端按 progress 滑一个 3 秒窗口，统计窗口内的条数和"不同内容数"，
+             条数多但全是同一句 = 刷屏，条数多且内容杂 = 真讨论，所以
+             score = 条数 × (0.55 + 0.45 × 多样性)；再按分数去重叠取 Top。
+             点卡片会把下面的复现器跳到那一秒。 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>名场面定位 · 哪几秒最值得看</h2>
+      <div class="tools">
+        <span class="caption" id="hlCaption">—</span>
+        <button class="btn ghost" id="hlBtn">重新定位</button>
+      </div>
+    </div>
+    <ul id="highlights" class="hl"></ul>
+    <p class="hintline" id="hlHint">分数 = 窗口内条数 × 多样性权重；点一张卡片可跳到复现器对应位置。</p>
+  </section>
+
+  <!-- 【板块 4】实时弹幕流 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>实时弹幕流</h2>
+      <div class="tools">
+        <input id="search" type="search" placeholder="搜索弹幕内容，回车过滤" />
+        <span class="caption" id="listCaption">—</span>
+      </div>
+    </div>
+    <ul id="feed" class="feed"></ul>
+    <p id="empty" class="empty" hidden>还没有抓到弹幕，点「立即同步一次」试试。</p>
+  </section>
+
+  <!-- 【板块 5】弹幕考古时间轴
+       作用：这条 29 秒的视频，弹幕从 2020 年一直发到 2026 年 —— 按年切开看。
+       原理：后端 DATE_FORMAT(FROM_UNIXTIME(ctime),'%Y') 聚合，
+            这里画成横向条带，点某一年 = 筛选那个年份的弹幕。 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>弹幕考古 · 这条视频活了多少年</h2>
+      <div class="tools">
+        <button class="btn ghost on" id="bucketYear" data-bucket="year">按年</button>
+        <button class="btn ghost" id="bucketMonth" data-bucket="month">按月</button>
+        <span class="caption" id="archCaption">—</span>
+      </div>
+    </div>
+    <ul id="archive" class="archive"></ul>
+    <p class="hintline" id="archHint">点任意一段可以只看那段时间的弹幕，再点一次取消。</p>
+  </section>
+
+  <!-- 【板块 6】高级弹幕复现器
+       作用：把 2020 年那批"会飞的弹幕"按当年坐标重新画一遍。
+       原理：库里 raw 列存着原始 JSON（起始/结束坐标、时长、延迟、颜色），
+            前端用 canvas 按时间插值 —— 这就是"复活死掉的弹幕"。 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>高级弹幕复现器</h2>
+      <div class="tools">
+        <button class="btn primary" id="replayBtn">播放</button>
+        <input type="range" id="replaySeek" class="seek" min="0" max="1000" value="0" />
+        <span class="caption" id="replayTime">00:00 / 00:00</span>
+        <button class="btn ghost" id="recBtn" title="把这段弹幕动画录成 webm 视频">录成视频</button>
+        <span class="caption" id="replayCount">—</span>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <canvas id="stage" class="stage"></canvas>
+      <div class="stage-hint" id="stageHint">按「播放」，让 2020 年的弹幕重新飞一次</div>
+    </div>
+  </section>
+
+  <!-- 【板块 7】3D 弹幕墙
+       作用：把每条弹幕变成一颗星，按发送时间排成一条银河。
+       原理：纯 canvas 手写透视投影（x/z 缩放），不引 three.js，
+            拖拽旋转、滚轮缩放，最近的星会浮出文字。 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>弹幕星河 · 3D 粒子墙</h2>
+      <div class="tools">
+        <span class="caption" id="nebulaCaption">拖拽旋转 · 滚轮缩放 · 双击暂停自转</span>
+      </div>
+    </div>
+    <canvas id="nebula" class="nebula"></canvas>
+  </section>
+
+  <!-- 【板块 3d】看客时段热力
+       作用：横轴 = 视频内位置，纵轴 = 一天里的第几个小时，格子越亮代表越多人在那时候看。
+       原理：后端把 (progress, HOUR(ctime)) 投到 40×24 的网格里，前端按计数上色。 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>看客时段热力 · 大家几点在看</h2>
+      <div class="tools">
+        <span class="caption" id="heatCaption">—</span>
+        <button class="btn ghost" id="heatBtn">重新统计</button>
+      </div>
+    </div>
+    <canvas id="heatmap" class="heat"></canvas>
+    <p class="hintline" id="heatHint">横轴是视频进度，纵轴是观看时刻（0–23 点）。</p>
+  </section>
+
+  <!-- 【板块 8】多视频监控 + 刷屏榜
+       作用：一个后台盯多个视频；顺便公布"哪几句话被刷得最凶"。
+       原理：加视频时后端先调 view 接口把 BV 换成 cid 存进 watch_video，
+             轮询线程每轮把列表里的视频都同步一遍；
+             刷屏判定是"同一句话出现 ≥8 次"，在同步后一次性 UPDATE 打标。 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>监控列表 &amp; 刷屏榜</h2>
+      <div class="tools">
+        <input id="watchInput" type="text" placeholder="粘贴 BV 号，回车添加" />
+        <span class="caption" id="watchCaption">—</span>
+      </div>
+    </div>
+    <div class="duo">
+      <div class="duo-cell">
+        <ul id="watchList" class="watch"></ul>
+      </div>
+      <div class="duo-cell">
+        <ul id="spamList" class="spam"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 【板块 8b】同义刷屏 / 梗聚类
+       作用：把"换了说法在刷同一个梗"的弹幕归堆（加空格、换标点、少一个字都算）。
+       原理：后端按原文聚合后用 difflib 相似度聚类，簇内条数加起来 ≥4 就判定为刷屏。 -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2>同义刷屏 · 一个梗的很多种说法</h2>
+      <div class="tools">
+        <span class="caption" id="clusterCaption">—</span>
+        <button class="btn ghost" id="clusterBtn">重新聚类</button>
+      </div>
+    </div>
+    <ul id="clusters" class="clusters"></ul>
+    <p class="hintline">相似度 ≥ 0.72 归为一簇；簇内合计 ≥ 4 条即标为刷屏并从词云/情绪里剔除。</p>
+  </section>
+
+  <!-- 【板块 9】底部：同步日志 + 说明 -->
+  <footer class="foot">
+    <span id="footerInfo">—</span>
+    <span class="sep">·</span>
+    <span>数据来源 api.bilibili.com（弹幕分片接口）</span>
+  </footer>
+</main>
+
+<!-- 顺序有讲究：core 提供工具与状态，viz 定义绘制函数，app 负责取数与绑定。
+     三个都是经典脚本（不是 module），共享全局作用域。 -->
+<div id="toast" class="toast" aria-live="polite" aria-atomic="false"></div>
+<script src="{{ url_for('static', filename='js/core.js') }}"></script>
+<script src="{{ url_for('static', filename='js/viz.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

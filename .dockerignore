@@ -1,0 +1,28 @@
+# 镜像里不需要的东西
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# 登录态与本地数据
+.sessdata.dpapi
+*.dpapi
+*.sqlite
+*.sqlite-journal
+
+# 静态产物（镜像是活的采集服务，不是静态站）
+dist-static/
+demo/api/
+
+# 文档与开发脚本不进镜像
+.git/
+.github/
+docs/
+tests/
+tools/
+boot/
+*.cmd
+*.ps1
+README.md
+项目介绍.md
+phase0-*

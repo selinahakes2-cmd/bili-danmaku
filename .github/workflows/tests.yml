@@ -1,0 +1,52 @@
+name: tests
+
+# 只有"能一键验证"的项目才敢改。这里不连数据库、不联网，
+# 70 个用例 1 秒内跑完，所以每次 push / PR 都跑，成本可以忽略。
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unittest:
+    name: unittest (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Byte-compile (捕获语法错误，比单测更早失败)
+        run: python -m compileall -q app.py db.py bili.py textmine.py sources.py config.py tools
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+  compose-config:
+    name: docker compose 语法
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet

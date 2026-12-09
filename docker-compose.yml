@@ -1,0 +1,65 @@
+# B 站弹幕采集 —— 一键起（MySQL 8 + 应用）
+#
+#   docker compose up -d --build      启动
+#   docker compose logs -f app        看日志
+#   docker compose down               停止（数据在卷里，不丢）
+#   docker compose down -v            连数据一起删（谨慎）
+#
+# 表结构由 schema.sql 在 MySQL 首次初始化时建好；应用自己也有一份等价 DDL
+# （db.init_db），所以就算挂载被跳过也能跑。
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: bili-danmaku-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      # 弹幕里有大量 emoji / 生僻字，宽松模式避免整条插入失败
+      - --sql-mode=STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
+      MYSQL_DATABASE: ${DOUBAN_DB_NAME:-douban_top100}
+      MYSQL_USER: ${DOUBAN_DB_USER:-douban}
+      MYSQL_PASSWORD: ${DOUBAN_DB_PASSWORD:-douban123456}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 首次启动自动执行建库建表；之后重启不会重复执行
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      # 应用要等 MySQL 真的能连上再起，否则 bootstrap 会直接崩。
+      # 必须用 CMD-SHELL：exec 形式不会展开 $MYSQL_ROOT_PASSWORD，密码会原样传进去。
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    ports:
+      # 想用 DBeaver 连进来时用 3307，避免和本机 WSL 的 3306 打架
+      - "${MYSQL_HOST_PORT:-3307}:3306"
+
+  app:
+    build: .
+    container_name: bili-danmaku-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DOUBAN_DB_HOST: mysql
+      DOUBAN_DB_PORT: "3306"
+      DOUBAN_DB_USER: ${DOUBAN_DB_USER:-douban}
+      DOUBAN_DB_PASSWORD: ${DOUBAN_DB_PASSWORD:-douban123456}
+      DOUBAN_DB_NAME: ${DOUBAN_DB_NAME:-douban_top100}
+      BILI_HOST: 0.0.0.0
+      BILI_PORT: "5000"
+      BILI_BVID: ${BILI_BVID:-BV1Aiy9zWEDc}
+      # 登录态可选：export BILI_SESSDATA=... 再 up，覆盖率会从约 1.5% 升到约 90%
+      BILI_SESSDATA: ${BILI_SESSDATA:-}
+      TZ: Asia/Shanghai
+    ports:
+      - "${APP_PORT:-5000}:5000"
+
+volumes:
+  mysql-data:
