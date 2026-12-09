@@ -1,5 +1,7 @@
+# 运行依赖（本机实测通过的版本，CI 与 Dockerfile 都装这一份）
+# 升级时建议一次只动一个包，改完跑 `python -m unittest discover -s tests`
 Flask==3.1.3
-PyMySQL==2.2.8
-cryptography==46.0.3
+PyMySQL==1.2.3
+cryptography==50.0.2
 requests==2.34.2
 jieba==0.42.1
