@@ -1,5 +1,10 @@
 # 弹幕采集与可视化（Flask + MySQL）
 
+[![tests](https://github.com/selinahakes2-cmd/bili-danmaku/actions/workflows/tests.yml/badge.svg)](https://github.com/selinahakes2-cmd/bili-danmaku/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.13-blue.svg)](requirements.txt)
+[![在线演示](https://img.shields.io/badge/demo-GitHub%20Pages-2ea44f)](https://selinahakes2-cmd.github.io/bili-danmaku/)
+
 抓取 B 站某个视频的**实时弹幕**，增量存进 MySQL，并用网页实时展示九块可视化。
 
 > **合规边界**：[`docs/合规说明.md`](docs/合规说明.md) —— 抓什么、不抓什么、怎么节流、分发时不能带什么
