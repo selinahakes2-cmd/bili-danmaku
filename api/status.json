@@ -1,0 +1,29 @@
+{
+  "backoff": {},
+  "history": false,
+  "inserted_total": 0,
+  "interval": 5.0,
+  "last_bvid": null,
+  "last_error": null,
+  "last_fetched": 0,
+  "last_inserted": 0,
+  "last_pages": 0,
+  "last_poll": null,
+  "polls": 0,
+  "running": false,
+  "stale": false,
+  "state": "demo",
+  "video": {
+    "bvid": "BV1Aiy9zWEDc",
+    "cid": 43868816635,
+    "cover": "http://i0.hdslb.com/bfs/archive/63abcfb57ff6d88ad1ebc64e8eea8b2417dc588c.jpg",
+    "duration": 1994,
+    "pubdate": 1795485600,
+    "title": "新三国up锐评神探狄仁杰28：送李规殿下！",
+    "total_danmaku": 10212,
+    "total_view": 766380,
+    "up_name": "吃蛋挞的折棒"
+  },
+  "zero_rounds": 0,
+  "demo": true
+}

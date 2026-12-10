@@ -1,0 +1,22 @@
+window.__API_MAP__ = {
+  "/api/advanced": "advanced.json",
+  "/api/clusters": "clusters.json",
+  "/api/danmaku": "danmaku.json",
+  "/api/density": "density.json",
+  "/api/emotion": "emotion.json",
+  "/api/export.ass": "export.ass",
+  "/api/export.csv": "export.csv",
+  "/api/health": "health.json",
+  "/api/heatmap": "heatmap.json",
+  "/api/highlights": "highlights.json",
+  "/api/metrics": "metrics.json",
+  "/api/points": "points.json",
+  "/api/spam": "spam.json",
+  "/api/stats": "stats.json",
+  "/api/status": "status.json",
+  "/api/syncs": "syncs.json",
+  "/api/timeline": "timeline.json",
+  "/api/video": "video_info.json",
+  "/api/watch": "watch.json",
+  "/api/words": "words.json"
+};
